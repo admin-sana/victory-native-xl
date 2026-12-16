@@ -23,6 +23,8 @@ import type {
   XAxisPropsWithDefaults,
 } from "../../types";
 
+const MIN_X_LABEL_GAP = 4;
+
 export const XAxis = <
   RawData extends Record<string, unknown>,
   XK extends keyof InputFields<RawData>,
@@ -59,6 +61,10 @@ export const XAxis = <
       ? downsampleTicks(tickValues, tickCount)
       : exactTicksFromScale(xScaleProp, tickCount);
 
+  // Last label drawn, so a label clamped back inside chartBounds (the trailing
+  // tick) can't be painted over its neighbour ("49.460.9").
+  let prevLabelBox: { left: number; right: number } | null = null;
+
   const xAxisNodes = xTicksNormalized.map((tick) => {
     const p1 = vec(xScale(tick), yScale(y2));
     const p2 = vec(xScale(tick), yScale(y1));
@@ -86,6 +92,16 @@ export const XAxis = <
         (yAxisSide === "left"
           ? labelX + labelWidth < chartBounds.right
           : chartBounds.left < labelX);
+    // Horizontal footprint only holds for unrotated labels; rotated ones keep the old behaviour.
+    const overlapsPrevLabel =
+      !labelRotate &&
+      prevLabelBox !== null &&
+      labelX < prevLabelBox.right + MIN_X_LABEL_GAP &&
+      labelX + (labelWidth ?? 0) + MIN_X_LABEL_GAP > prevLabelBox.left;
+    const showLabel = canFitLabelContent && !overlapsPrevLabel;
+    if (showLabel && labelWidth) {
+      prevLabelBox = { left: labelX, right: labelX + labelWidth };
+    }
 
     const labelY = (() => {
       if (labelRenderer) {
@@ -174,7 +190,7 @@ export const XAxis = <
             </Line>
           </Group>
         ) : null}
-        {(font || labelRenderer) && labelWidth && canFitLabelContent ? (
+        {(font || labelRenderer) && labelWidth && showLabel ? (
           <Group transform={[{ translateY: rotateOffset }]}>
             {labelRenderer ? (
               <Group
